@@ -1,0 +1,106 @@
+name: FinWay Mobile CI
+
+on:
+  push:
+    branches:
+      - main
+      - feature/**
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Install and Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build FinWay HTML
+        run: npm run html
+
+      - name: Verify generated HTML
+        run: |
+          test -f finway-html.js
+          test -s finway-html.js
+
+      - name: Check PHP syntax
+        run: |
+          for f in web/api/*.php; do php -l "$f"; done
+
+  docker:
+    name: Docker Build and Test
+    runs-on: ubuntu-latest
+    needs: build
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Create .env
+        run: cp .env.example .env
+
+      - name: Start web and database
+        run: docker compose up -d --build --wait --wait-timeout 180
+
+      - name: Test the web page
+        run: |
+          curl -fsS http://localhost:8080/ -o page.html
+          grep -q "FinWay" page.html
+
+      - name: Test the API (save then load)
+        run: |
+          API="http://localhost:8080/api/finway.php"
+          curl -fsS "$API?action=ping"
+          curl -fsS -X POST "$API?action=save" -H "Content-Type: application/json" \
+            -d '{"upsert":{"trips":[{"id":"ci-test","driver":"ci","type":"planned","status":"open"}]}}'
+          curl -fsS "$API?action=load" -o data.json
+          grep -q "ci-test" data.json
+
+      - name: Show logs if a step failed
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop containers
+        if: always()
+        run: docker compose down
+
+  livraison:
+    name: Publish Docker Image
+    runs-on: ubuntu-latest
+    needs: docker
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/finway-web"
+          docker build -t "$IMAGE:${GITHUB_SHA::7}" -t "$IMAGE:latest" ./web
+          docker push --all-tags "$IMAGE"
