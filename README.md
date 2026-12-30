@@ -1,34 +1,64 @@
-# FinWay dans Expo Go
+# FinWay
 
-Cette app ouvre la version web de FinWay (dossier `../web`) dans Expo Go, avec toutes les fonctions.
+Application mobile de covoiturage urbain et d'envoi d'objets.
 
-## Lancer
+## Architecture
 
-1. Double-cliquez sur `lancer-expo-go.bat` (la première fois, l'installation prend quelques minutes).
-2. Scannez le QR code qui s'affiche : avec l'appareil photo sur iPhone, avec Expo Go sur Android.
+| Partie | Technologie | Rôle |
+|---|---|---|
+| Mobile | Expo / React Native | Affiche l'application web dans une WebView |
+| Web | HTML, CSS, JavaScript (`web/index.html`) | Interface de FinWay |
+| API | PHP 8.3 avec Apache (`web/api/finway.php`) | Lit et enregistre les données |
+| Base de données | MariaDB (compatible MySQL) | Base `finway_web`, créée automatiquement par l'API |
 
-Le mode tunnel marche même sur un Wi-Fi partagé ou si le téléphone est en 4G.
-
-## Données
-
-- Si le téléphone joint le PC (XAMPP démarré, même Wi-Fi, adresse de `app.json` → `expo.extra.webUrl`), l'app ouvre `http://<PC>/finway/` et enregistre dans MySQL.
-- Sinon, elle ouvre la copie de l'application rangée dans l'app : tout marche, mais les données restent dans le téléphone.
-
-Après une modification de `web/index.html`, relancez simplement le .bat : la copie est mise à jour.
-
-## Lancer avec Docker
-
-Docker démarre le serveur de développement Expo en mode tunnel. Scannez le QR code affiché dans les logs avec Expo Go ; le téléphone et l'ordinateur n'ont pas besoin d'être sur le même réseau.
+## Lancer avec Docker (déploiement)
 
 ```sh
-docker build -t finway-expo-go .
+cp .env.example .env        # puis changer DB_PASSWORD dans .env
+docker compose up -d --build
+docker compose ps
+```
+
+- Application : http://localhost:8080
+- Test de l'API : http://localhost:8080/api/finway.php?action=ping
+- Arrêter sans perdre les données : `docker compose down`
+
+Deux conteneurs sont lancés : `web` (Apache, PHP, site et API) et `db` (MariaDB). Les données restent dans le volume `db_data`. La base n'est pas accessible depuis l'extérieur.
+
+Le fichier `.env` contient le mot de passe et n'est jamais envoyé sur GitHub.
+
+## Lancer l'application mobile (développement)
+
+1. Double-cliquer sur `lancer-expo-go.bat`.
+2. Scanner le QR code avec l'appareil photo (iPhone) ou Expo Go (Android).
+
+Avec Docker, pour le développement seulement :
+
+```sh
+docker build -f Dockerfile.dev -t finway-expo-go .
 docker run --rm -it -p 8081:8081 finway-expo-go
 ```
 
-Pour utiliser un serveur XAMPP/backend accessible depuis le conteneur, passez son URL avec `FINWAY_URL` :
+Si le téléphone joint le serveur web, les données sont enregistrées dans la base. Sinon, l'application utilise sa copie locale et les données restent dans le téléphone.
 
-```sh
-docker run --rm -it -p 8081:8081 -e FINWAY_URL=http://<adresse-du-backend>/finway/ finway-expo-go
-```
+## Branches Git
 
-Cette image lance Expo Go pour le développement ; elle ne construit pas une application mobile autonome.
+- `main` : version stable
+- `feature/github-actions-ci` : pipeline CI
+- `feature/docker-file` : premier Dockerfile (développement)
+- `feature/deploiement` : Docker de déploiement et CI/CD complet
+
+Chaque branche est fusionnée dans `main` avec une Pull Request.
+
+## Pipeline CI/CD (GitHub Actions)
+
+| Job | Ce qu'il fait |
+|---|---|
+| Install and Build | Installe les dépendances, génère le HTML, vérifie la syntaxe PHP |
+| Docker Build and Test | Construit l'image, lance `web` et `db`, teste la page et l'API |
+| Publish Docker Image | Sur `main` seulement : publie l'image sur GitHub Container Registry |
+
+## Limites
+
+- L'infrastructure n'est pas encore automatisée avec Terraform.
+- Le pipeline publie l'image, mais ne la déploie pas encore sur un serveur.
