@@ -47,6 +47,8 @@ Si le téléphone joint le serveur web, les données sont enregistrées dans la 
 - `feature/github-actions-ci` : pipeline CI
 - `feature/docker-file` : premier Dockerfile (développement)
 - `feature/deploiement` : Docker de déploiement et CI/CD complet
+- `feature/publication-image` : correction de la publication de l'image
+- `feature/github-pages` : déploiement de l'interface web
 
 Chaque branche est fusionnée dans `main` avec une Pull Request.
 
@@ -57,8 +59,11 @@ Chaque branche est fusionnée dans `main` avec une Pull Request.
 | Install and Build | Installe les dépendances, génère le HTML, vérifie la syntaxe PHP |
 | Docker Build and Test | Construit l'image, lance `web` et `db`, teste la page et l'API |
 | Publish Docker Image | Sur `main` seulement : publie l'image sur GitHub Container Registry |
+| Deploy Web App | Sur `main` seulement : déploie l'interface web sur GitHub Pages |
+
+Application en ligne : https://ossamaelmansouri.github.io/FinWay-Mobile/
 
 ## Limites
 
 - L'infrastructure n'est pas encore automatisée avec Terraform.
-- Le pipeline publie l'image, mais ne la déploie pas encore sur un serveur.
+- La version en ligne (GitHub Pages) contient seulement l'interface : les données restent dans le navigateur. La version complète, avec l'API et la base, se lance avec Docker.
