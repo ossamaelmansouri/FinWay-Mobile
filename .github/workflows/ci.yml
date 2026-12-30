@@ -102,5 +102,11 @@ jobs:
       - name: Build and push image
         run: |
           IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/finway-web"
-          docker build -t "$IMAGE:${GITHUB_SHA::7}" -t "$IMAGE:latest" ./web
-          docker push --all-tags "$IMAGE"
+          docker build --provenance=false -t "$IMAGE:${GITHUB_SHA::7}" -t "$IMAGE:latest" ./web
+          for TAG in "${GITHUB_SHA::7}" latest; do
+            for TRY in 1 2 3; do
+              if docker push "$IMAGE:$TAG"; then break; fi
+              if [ "$TRY" = 3 ]; then exit 1; fi
+              sleep 10
+            done
+          done
